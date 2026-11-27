@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>地形模板 · Engine Template</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#151b23; --line:#232c38;
+    --txt:#c8d3e0; --dim:#6d7c8f; --accent:#62d0ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font:13px/1.5 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    overflow:hidden;-webkit-user-select:none;user-select:none}
+  #app{position:fixed;inset:0}
+
+  /* ---- 顶栏 ---- */
+  #top{position:fixed;top:0;left:0;right:0;height:46px;display:flex;align-items:center;
+    gap:14px;padding:0 14px;background:rgba(21,27,35,.92);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line);z-index:10}
+  #top b{font-weight:600;letter-spacing:.5px}
+  #top b span{color:var(--accent)}
+  #status{margin-left:auto;color:var(--dim);font-size:12px}
+
+  /* ---- 工具条 ---- */
+  #tools{position:fixed;top:58px;left:12px;display:flex;flex-direction:column;gap:6px;z-index:10}
+  #tools button{width:64px;padding:7px 0;background:var(--panel);color:var(--txt);
+    border:1px solid var(--line);border-radius:7px;cursor:pointer;font-size:12px;transition:.12s}
+  #tools button:hover{border-color:#3a4a5e}
+  #tools button.on{background:#1d3a4d;border-color:var(--accent);color:#dff4ff;box-shadow:0 0 0 1px rgba(98,208,255,.25) inset}
+
+  /* ---- 右侧参数面板 ---- */
+  #panel{position:fixed;top:58px;right:12px;width:172px;background:rgba(21,27,35,.94);
+    border:1px solid var(--line);border-radius:10px;padding:12px;z-index:10}
+  #panel h4{margin:0 0 8px;font-size:11px;color:var(--dim);font-weight:600;letter-spacing:1px}
+  #palette{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px}
+  #palette .sw{aspect-ratio:1;border-radius:5px;border:1px solid #00000055;cursor:pointer;padding:0}
+  #palette .sw.on{outline:2px solid var(--accent);outline-offset:1px}
+  .row{display:flex;align-items:center;gap:8px;margin-bottom:12px;color:var(--dim);font-size:12px}
+  .row input[type=range]{flex:1;accent-color:var(--accent)}
+  .row i{font-style:normal;color:var(--txt);min-width:14px;text-align:right}
+  #panel .btn{width:100%;margin-top:6px;padding:7px;background:var(--panel);color:var(--txt);
+    border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:12px}
+  #panel .btn:hover{border-color:#3a4a5e}
+  #tip{color:var(--accent)}
+
+  /* ---- 提示 ---- */
+  #msg{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(10px);
+    background:#1d3a4d;border:1px solid #2b5b78;color:#dff4ff;padding:8px 16px;border-radius:20px;
+    opacity:0;transition:.2s;pointer-events:none;z-index:20;font-size:12px}
+  #msg.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @media (max-width:720px){
+    #panel{width:140px;padding:9px}
+    #tools button{width:56px;font-size:11px}
+  }
+</style>
+</head>
+<body>
+
+<div id="app"></div>
+
+<div id="top">
+  <b>地形模板 <span>/ Engine Template</span></b>
+  <span style="color:var(--dim);font-size:12px">纯色 · 无贴图 · 无烘焙</span>
+  <span id="status"></span>
+</div>
+
+<div id="tools">
+  <button data-tool="raise">抬高</button>
+  <button data-tool="lower">压低</button>
+  <button data-tool="flatten">压平</button>
+  <button data-tool="smooth">抹平</button>
+  <button data-tool="paint">上色</button>
+  <button data-tool="erase">擦除</button>
+  <button data-tool="level">定高</button>
+</div>
+
+<div id="panel">
+  <h4>调色板</h4>
+  <div id="palette"></div>
+
+  <h4>笔刷半径</h4>
+  <div class="row">
+    <input id="radius" type="range" min="0" max="8" step="1" value="1">
+    <i id="radiusVal">1</i>
+  </div>
+
+  <h4>定高高度</h4>
+  <div class="row">
+    <input id="height" type="range" min="1" max="16" step="1" value="2">
+    <i id="heightVal">2</i>
+  </div>
+
+  <h4>文件</h4>
+  <button class="btn" id="save">导出 JSON</button>
+  <button class="btn" id="load">载入 JSON</button>
+  <input id="file" type="file" accept="application/json,.json" hidden>
+  <button class="btn" id="flat">全部铺平</button>
+  <button class="btn" id="clear">清空地形</button>
+
+  <h4 style="margin-top:14px">当前</h4>
+  <div class="row" style="margin:0"><span id="tip">抬高</span></div>
+</div>
+
+<div id="msg"></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/brush.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
