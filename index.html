@@ -3,67 +3,109 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>地形模板 · Engine Template</title>
+<title>地形引擎模板 · Engine Template</title>
 <style>
   :root{
-    --bg:#0e1116; --panel:#151b23; --line:#232c38;
-    --txt:#c8d3e0; --dim:#6d7c8f; --accent:#62d0ff;
+    --bg:#0a0d13;
+    --panel:rgba(18,23,31,.78);
+    --line:rgba(120,150,180,.20);
+    --txt:#dbe6f2;
+    --dim:#7c8da0;
+    --accent:#7fd4ff;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hidden;
     font:13px/1.5 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-    overflow:hidden;-webkit-user-select:none;user-select:none}
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   #app{position:fixed;inset:0}
 
+  /* 电影感：暗角 + 极细噪点，不加任何图片资源 */
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:5;
+    background:radial-gradient(ellipse at 50% 45%,transparent 42%,rgba(4,7,12,.42) 100%)}
+
+  /* 载入遮罩 */
+  #loader{position:fixed;inset:0;z-index:50;background:#0a0d13;display:flex;
+    align-items:center;justify-content:center;flex-direction:column;gap:14px;
+    transition:opacity .5s;letter-spacing:2px;color:var(--dim)}
+  #loader.off{opacity:0;pointer-events:none}
+  #loader .ring{width:34px;height:34px;border-radius:50%;
+    border:2px solid rgba(127,212,255,.18);border-top-color:var(--accent);
+    animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
   /* ---- 顶栏 ---- */
-  #top{position:fixed;top:0;left:0;right:0;height:46px;display:flex;align-items:center;
-    gap:14px;padding:0 14px;background:rgba(21,27,35,.92);backdrop-filter:blur(8px);
-    border-bottom:1px solid var(--line);z-index:10}
-  #top b{font-weight:600;letter-spacing:.5px}
-  #top b span{color:var(--accent)}
-  #status{margin-left:auto;color:var(--dim);font-size:12px}
+  #top{position:fixed;top:0;left:0;right:0;height:48px;display:flex;align-items:center;gap:12px;
+    padding:0 16px;background:linear-gradient(to bottom,rgba(10,13,19,.86),rgba(10,13,19,0));
+    z-index:10;pointer-events:none}
+  #top b{font-weight:600;letter-spacing:.6px;font-size:14px}
+  #top b span{color:var(--accent);font-weight:400}
+  #top .tag{font-size:11px;color:var(--dim);border:1px solid var(--line);
+    border-radius:20px;padding:2px 9px}
+  #status{margin-left:auto;color:var(--dim);font-size:11.5px;letter-spacing:.3px}
 
   /* ---- 工具条 ---- */
-  #tools{position:fixed;top:58px;left:12px;display:flex;flex-direction:column;gap:6px;z-index:10}
-  #tools button{width:64px;padding:7px 0;background:var(--panel);color:var(--txt);
-    border:1px solid var(--line);border-radius:7px;cursor:pointer;font-size:12px;transition:.12s}
-  #tools button:hover{border-color:#3a4a5e}
-  #tools button.on{background:#1d3a4d;border-color:var(--accent);color:#dff4ff;box-shadow:0 0 0 1px rgba(98,208,255,.25) inset}
+  #tools{position:fixed;top:64px;left:14px;display:flex;flex-direction:column;gap:7px;z-index:10}
+  #tools button{width:70px;padding:8px 0;background:var(--panel);color:var(--txt);
+    border:1px solid var(--line);border-radius:9px;cursor:pointer;font-size:12px;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    transition:background .14s,border-color .14s,transform .1s;font-family:inherit}
+  #tools button:hover{border-color:rgba(127,212,255,.42);background:rgba(26,34,45,.9)}
+  #tools button:active{transform:scale(.97)}
+  #tools button.on{background:linear-gradient(180deg,rgba(56,132,180,.55),rgba(30,74,104,.55));
+    border-color:rgba(127,212,255,.7);color:#e8f8ff;
+    box-shadow:0 0 0 1px rgba(127,212,255,.18) inset,0 4px 16px rgba(0,120,180,.22)}
 
-  /* ---- 右侧参数面板 ---- */
-  #panel{position:fixed;top:58px;right:12px;width:172px;background:rgba(21,27,35,.94);
-    border:1px solid var(--line);border-radius:10px;padding:12px;z-index:10}
-  #panel h4{margin:0 0 8px;font-size:11px;color:var(--dim);font-weight:600;letter-spacing:1px}
-  #palette{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px}
-  #palette .sw{aspect-ratio:1;border-radius:5px;border:1px solid #00000055;cursor:pointer;padding:0}
-  #palette .sw.on{outline:2px solid var(--accent);outline-offset:1px}
-  .row{display:flex;align-items:center;gap:8px;margin-bottom:12px;color:var(--dim);font-size:12px}
-  .row input[type=range]{flex:1;accent-color:var(--accent)}
-  .row i{font-style:normal;color:var(--txt);min-width:14px;text-align:right}
-  #panel .btn{width:100%;margin-top:6px;padding:7px;background:var(--panel);color:var(--txt);
-    border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:12px}
-  #panel .btn:hover{border-color:#3a4a5e}
-  #tip{color:var(--accent)}
+  /* ---- 右侧面板 ---- */
+  #panel{position:fixed;top:64px;right:14px;width:186px;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;padding:13px;z-index:10;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 10px 34px rgba(0,0,0,.42)}
+  #panel h4{margin:0 0 9px;font-size:10.5px;color:var(--dim);font-weight:600;
+    letter-spacing:1.4px;text-transform:uppercase}
+  #palette{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:16px}
+  #palette .sw{aspect-ratio:1;border-radius:6px;border:1px solid rgba(0,0,0,.45);
+    cursor:pointer;padding:0;transition:transform .12s,box-shadow .12s}
+  #palette .sw:hover{transform:translateY(-1px)}
+  #palette .sw.on{outline:2px solid var(--accent);outline-offset:2px;
+    box-shadow:0 0 14px rgba(127,212,255,.5)}
+  .row{display:flex;align-items:center;gap:9px;margin-bottom:14px;color:var(--dim);font-size:12px}
+  .row input[type=range]{flex:1;accent-color:var(--accent);height:3px}
+  .row i{font-style:normal;color:var(--txt);min-width:16px;text-align:right;
+    font-variant-numeric:tabular-nums}
+  #panel .btn{width:100%;margin-top:7px;padding:8px;background:rgba(26,33,44,.75);
+    color:var(--txt);border:1px solid var(--line);border-radius:7px;cursor:pointer;
+    font-size:12px;font-family:inherit;transition:background .14s,border-color .14s}
+  #panel .btn:hover{background:rgba(36,46,60,.9);border-color:rgba(127,212,255,.4)}
+  #tip{color:var(--accent);font-weight:500}
 
   /* ---- 提示 ---- */
-  #msg{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(10px);
-    background:#1d3a4d;border:1px solid #2b5b78;color:#dff4ff;padding:8px 16px;border-radius:20px;
-    opacity:0;transition:.2s;pointer-events:none;z-index:20;font-size:12px}
+  #msg{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(12px);
+    background:rgba(24,58,78,.92);border:1px solid rgba(127,212,255,.35);color:#e4f7ff;
+    padding:9px 20px;border-radius:22px;opacity:0;transition:.24s;pointer-events:none;
+    z-index:20;font-size:12px;backdrop-filter:blur(8px);box-shadow:0 8px 24px rgba(0,0,0,.4)}
   #msg.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
-  @media (max-width:720px){
-    #panel{width:140px;padding:9px}
-    #tools button{width:56px;font-size:11px}
+  @media (max-width:760px){
+    #panel{width:152px;padding:10px;top:58px;right:10px}
+    #tools{top:58px;left:10px;gap:5px}
+    #tools button{width:60px;padding:7px 0;font-size:11px}
+    #top{height:42px;padding:0 12px}
+    #top b{font-size:12.5px}
+    #top .tag{display:none}
   }
 </style>
 </head>
 <body>
 
 <div id="app"></div>
+<div id="vignette"></div>
+
+<div id="loader"><div class="ring"></div><div>正在构建地形</div></div>
 
 <div id="top">
-  <b>地形模板 <span>/ Engine Template</span></b>
-  <span style="color:var(--dim);font-size:12px">纯色 · 无贴图 · 无烘焙</span>
+  <b>地形引擎 <span>Template</span></b>
+  <span class="tag">纯色 · 零贴图 · 零烘焙</span>
+  <span class="tag">ACES · IBL · 软阴影</span>
   <span id="status"></span>
 </div>
 
@@ -100,7 +142,7 @@
   <button class="btn" id="flat">全部铺平</button>
   <button class="btn" id="clear">清空地形</button>
 
-  <h4 style="margin-top:14px">当前</h4>
+  <h4 style="margin-top:15px">当前工具</h4>
   <div class="row" style="margin:0"><span id="tip">抬高</span></div>
 </div>
 

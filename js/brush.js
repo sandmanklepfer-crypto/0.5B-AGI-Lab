@@ -32,7 +32,7 @@
       new THREE.Vector3(1, 0, 1), new THREE.Vector3(-1, 0, 1),
       new THREE.Vector3(-1, 0, 1), new THREE.Vector3(-1, 0, -1)
     ]);
-    hover = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x62d0ff, transparent: true, opacity: 0.95 }));
+    hover = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: 0.95 }));
     hover.visible = false;
     hover.renderOrder = 10;
     Engine.scene().add(hover);

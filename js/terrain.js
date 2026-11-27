@@ -1,32 +1,36 @@
 /* ============================================================================
-   terrain.js —— 纯色地形（无贴图 / 无烘焙）
+   terrain.js —— 纯色地形（高画质版）
    ----------------------------------------------------------------------------
-   一个格子 = 一根柱子。渲染时把"看得见的面"拼成一个几何体：
-     · 顶面：格子颜色
-     · 侧面：同色压暗（用顶点色模拟假 AO，不是烘焙贴图）
-   全部 flatShading + 顶点色 → 就是"引擎原生"的纯色平台观感。
+   和初版的区别，全在"看起来贵"的细节上，依旧零贴图、零烘焙：
+     · 倒角（chamfer）：每根柱子的顶边切一个 45° 小斜面 → 边缘吃光，像打磨过的石材
+     · 顶点 AO：柱脚压暗、被高邻居围住的顶面压暗 → 接触阴影，不靠烘焙贴图
+     · 逐格色差：同一颜色也有 ±4% 明度抖动 → 避免大片死板的纯色块
+     · MeshStandardMaterial + 环境光（IBL） → 有粗糙度、有反射，不是塑料
    ========================================================================== */
 (function () {
   'use strict';
 
-  var W = 48, H = 48;          // 格子数
-  var CELL = 4;                // 每格世界尺寸
-  var STEP = 1.5;              // 每层高度
+  var W = 48, H = 48;
+  var CELL = 4;
+  var STEP = 1.5;
   var MAXH = 16;
 
-  var heights, colors, mesh, mat, group;
+  var BEV = 0.26;            // 倒角高度（世界单位）
+  var INSET = 0.26;          // 顶面向内缩进
+
+  var heights, colors, mesh, mat, group, jitter;
   var dirty = true;
 
-  /* 调色板：纯色，随便改 */
+  /* 调色板：偏石材/岩土，饱和度克制，任何角度都不刺眼 */
   var PALETTE = [
-    0x39424e, // 0 石灰
-    0x4d6b52, // 1 苔绿
-    0x6b5a4d, // 2 土棕
-    0x4a5a72, // 3 岩蓝
-    0x7a6b52, // 4 沙
-    0x5c4a63, // 5 紫岩
-    0x8a4b4b, // 6 砖红
-    0x2f4858   // 7 深水
+    0x8a9099, // 0 浅灰岩
+    0x6f8a72, // 1 苔绿石
+    0xa08262, // 2 砂岩
+    0x6b7f9c, // 3 青灰岩
+    0xc2ab84, // 4 暖砂
+    0x8a7396, // 5 紫岩
+    0xa9685f, // 6 赤陶
+    0x4e6f80   // 7 深青
   ];
 
   var Terrain = window.Terrain = {
@@ -35,6 +39,13 @@
 
   function idx(i, j) { return j * W + i; }
 
+  /* 确定性伪随机：同一格每次生成的色差一致，存档后视觉不变 */
+  function hash(i, j) {
+    var x = i * 374761393 + j * 668265263;
+    x = (x ^ (x >> 13)) * 1274126177;
+    return ((x ^ (x >> 16)) >>> 0) / 4294967296;
+  }
+
   Terrain.init = function (scene, opt) {
     opt = opt || {};
     if (opt.W) { W = opt.W; Terrain.W = W; }
@@ -42,57 +53,40 @@
 
     heights = new Uint8Array(W * H);
     colors = new Uint8Array(W * H);
+    jitter = new Float32Array(W * H);
+    for (var k = 0; k < jitter.length; k++) {
+      jitter[k] = 0.96 + hash(k % W, (k / W) | 0) * 0.08;   // 0.96 ~ 1.04
+    }
 
     group = new THREE.Group();
     group.name = 'terrain';
     scene.add(group);
 
-    // 底板（给个"世界底面"，方便看清边界）
-    var plane = new THREE.Mesh(
-      new THREE.PlaneGeometry(W * CELL, H * CELL),
-      new THREE.MeshLambertMaterial({ color: 0x161b22 })
-    );
-    plane.rotation.x = -Math.PI / 2;
-    plane.position.y = -0.02;
-    group.add(plane);
-
-    // 网格线
-    var grid = new THREE.GridHelper(W * CELL, W, 0x2b3440, 0x1e2530);
-    grid.position.y = 0.01;
-    group.add(grid);
-
-    mat = new THREE.MeshLambertMaterial({
+    mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true
+      roughness: 0.88,
+      metalness: 0.06,
+      flatShading: true,
+      envMapIntensity: 0.85
     });
 
     mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     mesh.name = 'terrain-mesh';
     mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     group.add(mesh);
 
     return Terrain;
   };
 
-  /* ---------------- 坐标换算 ---------------- */
+  /* ---------------- 查询 ---------------- */
   Terrain.cellCenter = function (i, j) {
-    return {
-      x: (i + 0.5 - W / 2) * CELL,
-      z: (j + 0.5 - H / 2) * CELL
-    };
+    return { x: (i + 0.5 - W / 2) * CELL, z: (j + 0.5 - H / 2) * CELL };
   };
-
-  Terrain.inBounds = function (i, j) {
-    return i >= 0 && j >= 0 && i < W && j < H;
-  };
-
-  Terrain.getH = function (i, j) {
-    return Terrain.inBounds(i, j) ? heights[idx(i, j)] : 0;
-  };
-
-  Terrain.getColor = function (i, j) {
-    return Terrain.inBounds(i, j) ? colors[idx(i, j)] : 0;
-  };
+  Terrain.inBounds = function (i, j) { return i >= 0 && j >= 0 && i < W && j < H; };
+  Terrain.getH = function (i, j) { return Terrain.inBounds(i, j) ? heights[idx(i, j)] : 0; };
+  Terrain.getColor = function (i, j) { return Terrain.inBounds(i, j) ? colors[idx(i, j)] : 0; };
 
   /* ---------------- 编辑 ---------------- */
   Terrain.setH = function (i, j, h) {
@@ -100,24 +94,19 @@
     h = Math.max(0, Math.min(MAXH, h | 0));
     var k = idx(i, j);
     if (heights[k] === h) return;
-    heights[k] = h;
-    dirty = true;
+    heights[k] = h; dirty = true;
   };
 
-  Terrain.addH = function (i, j, d) {
-    Terrain.setH(i, j, Terrain.getH(i, j) + d);
-  };
+  Terrain.addH = function (i, j, d) { Terrain.setH(i, j, Terrain.getH(i, j) + d); };
 
   Terrain.setColor = function (i, j, c) {
     if (!Terrain.inBounds(i, j)) return;
     var k = idx(i, j);
     c = c & 7;
     if (colors[k] === c) return;
-    colors[k] = c;
-    dirty = true;
+    colors[k] = c; dirty = true;
   };
 
-  /* 圆刷：对范围内每个格子做一次操作 */
   Terrain.brush = function (ci, cj, radius, fn) {
     var r = Math.max(0, radius | 0);
     for (var j = cj - r; j <= cj + r; j++) {
@@ -130,7 +119,6 @@
     }
   };
 
-  /* 平坦化：把范围内拉到目标高度 */
   Terrain.flatten = function (ci, cj, radius, h) {
     Terrain.brush(ci, cj, radius, function (i, j) { Terrain.setH(i, j, h); });
   };
@@ -138,67 +126,136 @@
   /* ---------------- 几何生成 ---------------- */
   function build() {
     var pos = [], nrm = [], col = [];
-    var c = new THREE.Color();
+    var tmp = new THREE.Color();
 
-    function pushQuad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, hex, shade) {
-      c.setHex(hex).multiplyScalar(shade);
-      var v = [[ax, ay, az], [bx, by, bz], [cx, cy, cz], [ax, ay, az], [cx, cy, cz], [dx, dy, dz]];
-      for (var k = 0; k < 6; k++) {
-        pos.push(v[k][0], v[k][1], v[k][2]);
-        nrm.push(nx, ny, nz);
-        col.push(c.r, c.g, c.b);
-      }
+    function vtx(x, y, z, nx, ny, nz, c, shade) {
+      pos.push(x, y, z);
+      nrm.push(nx, ny, nz);
+      col.push(c.r * shade, c.g * shade, c.b * shade);
+    }
+
+    /* 四边形（两三角），按法线给每个顶点同一个法线 */
+    function quad(a, b, c2, d, nx, ny, nz, color, sA, sB, sC, sD) {
+      vtx(a[0], a[1], a[2], nx, ny, nz, color, sA);
+      vtx(b[0], b[1], b[2], nx, ny, nz, color, sB);
+      vtx(c2[0], c2[1], c2[2], nx, ny, nz, color, sC);
+      vtx(a[0], a[1], a[2], nx, ny, nz, color, sA);
+      vtx(c2[0], c2[1], c2[2], nx, ny, nz, color, sC);
+      vtx(d[0], d[1], d[2], nx, ny, nz, color, sD);
     }
 
     for (var j = 0; j < H; j++) {
       for (var i = 0; i < W; i++) {
         var h = heights[idx(i, j)];
         if (h <= 0) continue;
-        var hex = PALETTE[colors[idx(i, j)]];
+
+        tmp.setHex(PALETTE[colors[idx(i, j)]]);
+        var jt = jitter[idx(i, j)];
+        // 转线性空间，交给 ACES 才是正确亮度
+        if (tmp.convertSRGBToLinear) tmp.convertSRGBToLinear();
+        tmp.multiplyScalar(jt);
+
         var x0 = (i - W / 2) * CELL, x1 = x0 + CELL;
         var z0 = (j - H / 2) * CELL, z1 = z0 + CELL;
         var y1 = h * STEP;
 
-        // 顶面
-        pushQuad(x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, 0, 1, 0, hex, 1.0);
+        /* 顶面被高邻居遮挡的程度 → 接触 AO */
+        var occ = 0;
+        var nb = [Terrain.getH(i - 1, j), Terrain.getH(i + 1, j), Terrain.getH(i, j - 1), Terrain.getH(i, j + 1)];
+        for (var n = 0; n < 4; n++) if (nb[n] > h) occ += Math.min(1, (nb[n] - h) / 3);
+        var topShade = 1 - Math.min(0.34, occ * 0.11);
 
-        // 侧面：-X
+        /* 倒角内缩量：格子太小时按比例缩 */
+        var bev = Math.min(BEV, y1 * 0.5);
+        var ins = Math.min(INSET, CELL * 0.12);
+        var yb = y1 - bev;
+
+        /* ---- 顶面（内缩） ---- */
+        quad(
+          [x0 + ins, y1, z0 + ins], [x0 + ins, y1, z1 - ins],
+          [x1 - ins, y1, z1 - ins], [x1 - ins, y1, z0 + ins],
+          0, 1, 0, tmp, topShade, topShade, topShade, topShade
+        );
+
+        /* ---- 四个方向：墙 + 倒角 ---- */
+        // -X
         var nh = Terrain.getH(i - 1, j);
-        if (h > nh) pushQuad(x0, nh * STEP, z0, x0, nh * STEP, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0, hex, 0.62);
+        if (h > nh) {
+          var yA = nh * STEP;
+          if (yb > yA) {
+            quad([x0, yA, z0], [x0, yA, z1], [x0, yb, z1], [x0, yb, z0],
+              -1, 0, 0, tmp, 0.52, 0.52, 0.86, 0.86);
+            quad([x0, yb, z0], [x0, yb, z1], [x0 + ins, y1, z1 - ins], [x0 + ins, y1, z0 + ins],
+              -0.7071, 0.7071, 0, tmp, 1.02, 1.02, 1.02, 1.02);
+          } else {
+            quad([x0, yA, z0], [x0, yA, z1], [x0, y1, z1], [x0, y1, z0],
+              -1, 0, 0, tmp, 0.52, 0.52, 0.9, 0.9);
+          }
+        }
         // +X
         nh = Terrain.getH(i + 1, j);
-        if (h > nh) pushQuad(x1, nh * STEP, z1, x1, nh * STEP, z0, x1, y1, z0, x1, y1, z1, 1, 0, 0, hex, 0.72);
+        if (h > nh) {
+          var yA2 = nh * STEP;
+          if (yb > yA2) {
+            quad([x1, yA2, z1], [x1, yA2, z0], [x1, yb, z0], [x1, yb, z1],
+              1, 0, 0, tmp, 0.52, 0.52, 0.86, 0.86);
+            quad([x1, yb, z1], [x1, yb, z0], [x1 - ins, y1, z0 + ins], [x1 - ins, y1, z1 - ins],
+              0.7071, 0.7071, 0, tmp, 1.02, 1.02, 1.02, 1.02);
+          } else {
+            quad([x1, yA2, z1], [x1, yA2, z0], [x1, y1, z0], [x1, y1, z1],
+              1, 0, 0, tmp, 0.52, 0.52, 0.9, 0.9);
+          }
+        }
         // -Z
         nh = Terrain.getH(i, j - 1);
-        if (h > nh) pushQuad(x1, nh * STEP, z0, x0, nh * STEP, z0, x0, y1, z0, x1, y1, z0, 0, 0, -1, hex, 0.55);
+        if (h > nh) {
+          var yA3 = nh * STEP;
+          if (yb > yA3) {
+            quad([x1, yA3, z0], [x0, yA3, z0], [x0, yb, z0], [x1, yb, z0],
+              0, 0, -1, tmp, 0.45, 0.45, 0.8, 0.8);
+            quad([x1, yb, z0], [x0, yb, z0], [x0 + ins, y1, z0 + ins], [x1 - ins, y1, z0 + ins],
+              0, 0.7071, -0.7071, tmp, 0.98, 0.98, 0.98, 0.98);
+          } else {
+            quad([x1, yA3, z0], [x0, yA3, z0], [x0, y1, z0], [x1, y1, z0],
+              0, 0, -1, tmp, 0.45, 0.45, 0.85, 0.85);
+          }
+        }
         // +Z
         nh = Terrain.getH(i, j + 1);
-        if (h > nh) pushQuad(x0, nh * STEP, z1, x1, nh * STEP, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1, hex, 0.68);
+        if (h > nh) {
+          var yA4 = nh * STEP;
+          if (yb > yA4) {
+            quad([x0, yA4, z1], [x1, yA4, z1], [x1, yb, z1], [x0, yb, z1],
+              0, 0, 1, tmp, 0.45, 0.45, 0.8, 0.8);
+            quad([x0, yb, z1], [x1, yb, z1], [x1 - ins, y1, z1 - ins], [x0 + ins, y1, z1 - ins],
+              0, 0.7071, 0.7071, tmp, 0.98, 0.98, 0.98, 0.98);
+          } else {
+            quad([x0, yA4, z1], [x1, yA4, z1], [x1, y1, z1], [x0, y1, z1],
+              0, 0, 1, tmp, 0.45, 0.45, 0.85, 0.85);
+          }
+        }
       }
     }
 
-    // 旧几何要手动释放，否则反复编辑会漏显存
     if (mesh.geometry) mesh.geometry.dispose();
 
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeBoundingSphere();
     mesh.geometry = g;
     dirty = false;
   }
 
-  Terrain.update = function () {
-    if (dirty) build();
-  };
-
+  Terrain.update = function () { if (dirty) build(); };
   Terrain.mesh = function () { return mesh; };
   Terrain.group = function () { return group; };
 
   /* ---------------- 存档 ---------------- */
   Terrain.serialize = function () {
     return {
-      version: 1,
+      version: 2,
       W: W, H: H, CELL: CELL, STEP: STEP,
       heights: Array.prototype.slice.call(heights),
       colors: Array.prototype.slice.call(colors),
@@ -215,7 +272,10 @@
     return true;
   };
 
-  /* 清空 / 填平 */
   Terrain.clear = function () { heights.fill(0); colors.fill(0); dirty = true; };
-  Terrain.flat = function (h, c) { heights.fill(h || 1); if (c != null) colors.fill(c); dirty = true; };
+  Terrain.flat = function (h, c) {
+    heights.fill(h || 1);
+    if (c != null) colors.fill(c);
+    dirty = true;
+  };
 })();
