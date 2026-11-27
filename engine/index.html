@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>天泪纪元 · 环境引擎</title>
+<style>
+  :root{
+    --panel:rgba(14,18,26,.78);
+    --line:rgba(140,170,210,.18);
+    --txt:#dde8f4;
+    --dim:#7d8fa4;
+    --accent:#7fd4ff;
+    --ok:#6ee7b7;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a0d13;color:var(--txt);
+    font:13px/1.5 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  #cv{position:fixed;inset:0;display:block;width:100%;height:100%}
+
+  /* 暗角 */
+  #vig{position:fixed;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(ellipse at 50% 48%,transparent 46%,rgba(4,7,12,.46) 100%)}
+
+  /* 顶栏 */
+  #top{position:fixed;top:0;left:0;right:0;height:46px;display:flex;align-items:center;
+    gap:12px;padding:0 16px;z-index:10;pointer-events:none;
+    background:linear-gradient(to bottom,rgba(8,11,17,.82),rgba(8,11,17,0))}
+  #top b{font-weight:600;letter-spacing:.6px}
+  #top b span{color:var(--accent);font-weight:400}
+  #top .tag{font-size:11px;color:var(--dim);border:1px solid var(--line);
+    border-radius:20px;padding:2px 9px}
+  #fps{margin-left:auto;color:var(--dim);font-size:11px;
+    font-variant-numeric:tabular-nums;letter-spacing:.5px}
+
+  /* 左侧面板 */
+  #panel{position:fixed;top:58px;left:14px;width:196px;z-index:10;
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:12px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 12px 36px rgba(0,0,0,.45)}
+  #panel h4{margin:0 0 8px;font-size:10px;color:var(--dim);font-weight:600;
+    letter-spacing:1.4px;text-transform:uppercase}
+  #panel h4:not(:first-child){margin-top:15px}
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .btns.one{grid-template-columns:1fr}
+  .btns.three{grid-template-columns:1fr 1fr 1fr}
+  .b{padding:7px 4px;background:rgba(26,33,44,.75);color:var(--txt);
+    border:1px solid var(--line);border-radius:7px;cursor:pointer;
+    font-size:11.5px;font-family:inherit;transition:.13s;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .b:hover{background:rgba(38,48,62,.92);border-color:rgba(127,212,255,.38)}
+  .b:active{transform:scale(.97)}
+  .b.on{background:linear-gradient(180deg,rgba(48,120,164,.6),rgba(24,66,94,.6));
+    border-color:rgba(127,212,255,.72);color:#e9f8ff;
+    box-shadow:0 0 0 1px rgba(127,212,255,.16) inset}
+
+  /* 材质开关 */
+  #matWrap{position:fixed;right:14px;top:50%;transform:translateY(-50%);
+    z-index:10;display:flex;flex-direction:column;align-items:center;gap:7px}
+  #matWrap .lbl{font-size:9.5px;letter-spacing:1.6px;color:rgba(220,235,250,.5)}
+  #matBtn{width:54px;height:54px;border-radius:50%;cursor:pointer;padding:0;
+    border:1px solid rgba(150,190,230,.35);background:rgba(14,20,28,.76);
+    backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;
+    box-shadow:0 8px 24px rgba(0,0,0,.45);transition:.18s}
+  #matBtn:hover{border-color:rgba(150,210,255,.7)}
+  #matBtn:active{transform:scale(.94)}
+  #matBtn svg{width:25px;height:25px}
+  #matBtn .flat{display:none}
+  body.flat #matBtn .pbr{display:none}
+  body.flat #matBtn .flat{display:block}
+  body.flat #matBtn{border-color:rgba(110,231,183,.8);background:rgba(16,40,34,.82);
+    box-shadow:0 0 20px rgba(110,231,183,.3),0 8px 24px rgba(0,0,0,.45)}
+
+  /* 提示条 */
+  #toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(10px);
+    background:rgba(20,52,70,.94);border:1px solid rgba(127,212,255,.32);color:#e4f7ff;
+    padding:8px 18px;border-radius:20px;font-size:12px;opacity:0;pointer-events:none;
+    transition:.2s;z-index:20;backdrop-filter:blur(8px);
+    box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* 底部操作提示 */
+  #hint{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:9;
+    color:rgba(180,200,220,.42);font-size:10.5px;letter-spacing:.3px;
+    pointer-events:none;white-space:nowrap}
+
+  @media (max-width:780px){
+    #panel{width:158px;padding:9px;top:52px;left:9px}
+    #panel h4{font-size:9px}
+    .b{font-size:10.5px;padding:6px 2px}
+    #matWrap{right:9px}
+    #matBtn{width:46px;height:46px}
+    #matBtn svg{width:21px;height:21px}
+    #hint{display:none}
+    #top .tag{display:none}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="cv"></canvas>
+<div id="vig"></div>
+
+<div id="top">
+  <b>天泪纪元 <span>· 环境引擎</span></b>
+  <span class="tag">PBR 管线 · 无游戏逻辑</span>
+  <span id="fps">— fps</span>
+</div>
+
+<div id="panel">
+  <h4>机位</h4>
+  <div class="btns three">
+    <button class="b" data-view="camp">营地</button>
+    <button class="b on" data-view="all">全景</button>
+    <button class="b" data-view="city">城区</button>
+  </div>
+  <div class="btns" style="margin-top:6px">
+    <button class="b" data-view="street">街道</button>
+    <button class="b" data-view="top">俯视</button>
+  </div>
+
+  <h4>视角</h4>
+  <div class="btns">
+    <button class="b on" id="bPersp">透视</button>
+    <button class="b" id="bOrtho">HD-2D</button>
+  </div>
+
+  <h4>地面材质</h4>
+  <div class="btns" id="grounds"></div>
+
+  <h4>环境</h4>
+  <div class="btns three">
+    <button class="b on" id="bRain">下雨</button>
+    <button class="b" id="bSpot">探照灯</button>
+    <button class="b" id="bRefl">反射</button>
+  </div>
+</div>
+
+<div id="matWrap">
+  <div class="lbl">MAT</div>
+  <button id="matBtn" title="切换材质：PBR 贴图 / 纯色（M 键）">
+    <svg class="pbr" viewBox="0 0 24 24" fill="none" stroke="#8fd0ff" stroke-width="1.6">
+      <rect x="3" y="3" width="18" height="18" rx="3"/>
+      <path d="M3 9h18M3 15h18M9 3v18M15 3v18" opacity=".5"/>
+      <rect x="3" y="3" width="6" height="6" fill="#8fd0ff" opacity=".3" stroke="none"/>
+      <rect x="15" y="9" width="6" height="6" fill="#8fd0ff" opacity=".3" stroke="none"/>
+      <rect x="9" y="15" width="6" height="6" fill="#8fd0ff" opacity=".3" stroke="none"/>
+    </svg>
+    <svg class="flat" viewBox="0 0 24 24" fill="none" stroke="#6ee7b7" stroke-width="1.6">
+      <rect x="3" y="3" width="18" height="18" rx="3" fill="#6ee7b7" fill-opacity=".26"/>
+    </svg>
+  </button>
+</div>
+
+<div id="toast"></div>
+<div id="hint">右键/中键拖动转视角　滚轮缩放　WASD 平移　Q/E 旋转　R/F 俯仰　M 切换材质</div>
+
+<script src="js/vendor/three.min.js"></script>
+<script src="js/arena3d.js"></script>
+<script src="js/plain-toggle.js"></script>
+<script src="js/engine-main.js"></script>
+<script>
+(function () {
+  var toast = document.getElementById('toast');
+  function say(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(say._t);
+    say._t = setTimeout(function () { toast.classList.remove('show'); }, 2000);
+  }
+
+  // 等 arena3d 建完世界
+  function boot() {
+    if (!window.__CITY3D) {
+      return setTimeout(boot, 60);
+    }
+    Engine.init();
+    Engine.view('all');
+
+    var A = window.__CITY3D;
+
+    /* 机位 */
+    document.querySelectorAll('[data-view]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('[data-view]').forEach(function (x) { x.classList.remove('on'); });
+        b.classList.add('on');
+        Engine.view(b.dataset.view);
+        say('机位：' + b.textContent);
+      });
+    });
+
+    /* 视角模式 */
+    var bP = document.getElementById('bPersp'), bO = document.getElementById('bOrtho');
+    function setMode(m) {
+      A.setCamMode(m);
+      var ortho = (m === 'hd2d');
+      bP.classList.toggle('on', !ortho);
+      bO.classList.toggle('on', ortho);
+      if (ortho && A.setOrthoVH) A.setOrthoVH(34);
+      Engine.applyCamera();
+      say(ortho ? 'HD-2D 正交视角' : '透视视角');
+    }
+    bP.addEventListener('click', function () { setMode('persp'); });
+    bO.addEventListener('click', function () { setMode('hd2d'); });
+
+    /* 地面材质 */
+    var gBox = document.getElementById('grounds');
+    (A.grounds || []).forEach(function (g, i) {
+      var b = document.createElement('button');
+      b.className = 'b' + (i === 0 ? ' on' : '');
+      b.textContent = g.name;
+      b.title = g.name;
+      b.addEventListener('click', function () {
+        A.setGround(g.id);
+        gBox.querySelectorAll('.b').forEach(function (x) { x.classList.remove('on'); });
+        b.classList.add('on');
+        say('地面：' + g.name);
+      });
+      gBox.appendChild(b);
+    });
+
+    /* 环境开关 */
+    var rain = true, spot = false, refl = false;
+    var bRain = document.getElementById('bRain'),
+        bSpot = document.getElementById('bSpot'),
+        bRefl = document.getElementById('bRefl');
+
+    bRain.addEventListener('click', function () {
+      rain = !rain; bRain.classList.toggle('on', rain); A.setRain(rain); say(rain ? '下雨：开' : '下雨：关');
+    });
+    bSpot.addEventListener('click', function () {
+      spot = !spot; bSpot.classList.toggle('on', spot); A.setSpot(spot); say(spot ? '探照灯：开' : '探照灯：关');
+    });
+    bRefl.addEventListener('click', function () {
+      refl = !refl; bRefl.classList.toggle('on', refl);
+      if (A.LEAN) A.LEAN.reflect = refl;
+      say(refl ? '环境反射：开（移动相机时重建）' : '环境反射：关');
+    });
+
+    /* 材质开关 */
+    var mb = document.getElementById('matBtn');
+    function syncMat() {
+      var on = window.PLAIN && PLAIN.isEnabled();
+      document.body.classList.toggle('flat', !!on);
+    }
+    mb.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (!window.PLAIN) return say('材质开关未加载');
+      PLAIN.toggle();
+      syncMat();
+      say(PLAIN.isEnabled() ? '纯色模式（贴图移除，管线保留）' : 'PBR 模式（原始贴图）');
+    });
+    window.addEventListener('keydown', function (e) {
+      if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+      if (e.code === 'KeyM') { mb.click(); }
+    });
+    setTimeout(syncMat, 800);
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
