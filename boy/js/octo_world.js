@@ -414,29 +414,51 @@ fill.position.set(30, 40, 30); scene.add(fill);
 const DIRS = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
 const CH_ANG = { S: 0, SE: 45, E: 90, NE: 135, N: 180, NW: 225, W: 270, SW: 315 };
 const CH = {};
-DIRS.forEach(d => { const t = L.load('assets/ch/dir_' + d + '.png'); if (THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding; CH[d] = t; });
+DIRS.forEach(d => { const t = L.load('assets/ch/dir_' + d + '.png'); if (THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; CH[d] = t; });
 function dirFromAngle(a) { a = ((a % 360) + 360) % 360; let best = 'S', bd = 999; for (const d of DIRS) { const k = Math.abs(((CH_ANG[d] - a + 540) % 360) - 180); if (k < bd) { bd = k; best = d; } } return best; }
 
 const hero = { x: 36.5, y: 21.5, dir: 'S', t: 0, speed: 5.2, vx: 0, vy: 0 };
 window.__hero = hero;
 /* ★ 角色改为「吃光的公告板」：采样烘焙 GI + 方向光 + 边缘光 → 与场景交互 */
 CH.S.anisotropy = 8; CH.S.minFilter = THREE.LinearMipmapLinearFilter;
-const heroUni = { uMap:{value:CH.S}, uGI:{value:GI_TEX}, uAmb:{value:0.45},
-  uSunDir:{value:new THREE.Vector3(-0.6,0.5,-0.4).normalize()}, uSunC:{value:new THREE.Color(0.72,0.80,1.0)} };
-const HERO_H = 118 / UNIT_PX, HERO_W = HERO_H * 0.56;   // ★ 加大
+/* ============================================================
+   ★ 角色着色（轻量版）
+   光影已烘焙进立绘（三点光 + LTM），引擎只做两件事：
+     ① 烘焙 GI 场景染色（随素材亮度自适应，暗衣少染、亮衣多染）
+     ② 极轻的边缘光（dFdx 算真实边缘）
+   不要再叠加方向光，否则双重打光过曝
+   ============================================================ */
+const heroUni = {
+  uMap:{value:CH.S}, uGI:{value:GI_TEX},
+  uGIk:{value:0.55}, uRimK:{value:0.28},
+  uAmbK:{value:0.06}
+};
+const HERO_H = 118 / UNIT_PX, HERO_W = HERO_H * 0.56;
 const heroMat = new THREE.ShaderMaterial({
   transparent:true, depthWrite:true, uniforms: heroUni,
-  vertexShader:`varying vec2 vUv; varying vec3 vWP; varying vec3 vN;
+  vertexShader:`varying vec2 vUv; varying vec3 vWP;
     void main(){ vUv=uv; vec4 wp=modelMatrix*vec4(position,1.0); vWP=wp.xyz;
-      vN=normalize(mat3(modelMatrix)*vec3(0.0,0.0,1.0)); gl_Position=projectionMatrix*viewMatrix*wp; }`,
-  fragmentShader:`uniform sampler2D uMap,uGI; uniform float uAmb; uniform vec3 uSunDir,uSunC;
-    varying vec2 vUv; varying vec3 vWP; varying vec3 vN;
-    void main(){ vec4 t=texture2D(uMap,vUv); if(t.a<0.35) discard;
-      vec3 gi=texture2D(uGI, vWP.xz/vec2(${MW}.0,${MH}.0)).rgb;
-      float ndl=max(dot(vN,uSunDir),0.0);
-      vec3 lit=vec3(uAmb)+gi*2.4+uSunC*ndl*0.75;
-      float rim=pow(1.0-abs(dot(vN, vec3(0.0,0.0,1.0))),3.0);
-      gl_FragColor=vec4(t.rgb*lit + rim*gi*0.8, t.a); }`
+      gl_Position=projectionMatrix*viewMatrix*wp; }`,
+  fragmentShader:`
+    uniform sampler2D uMap,uGI;
+    uniform float uGIk,uRimK,uAmbK;
+    varying vec2 vUv; varying vec3 vWP;
+    float lumOf(vec3 c){ return dot(c, vec3(0.299,0.587,0.114)); }
+    void main(){
+      vec4 t = texture2D(uMap, vUv);
+      if(t.a < 0.35) discard;
+      float tl = lumOf(t.rgb);
+      /* ① 场景 GI 染色：亮度自适应（暗衣染色少，避免灰袍发紫） */
+      vec3 gi = texture2D(uGI, vWP.xz/vec2(${MW}.0,${MH}.0)).rgb;
+      float adapt = pow(max(1.0 - tl, 0.0), 1.2);
+      vec3 col = t.rgb + gi * uGIk * adapt;
+      /* ② 轻微提亮（极轻，保住烘焙明暗） */
+      col *= (1.0 + uAmbK);
+      /* ③ 边缘光 */
+      float aEdge = length(vec2(dFdx(t.a), dFdy(t.a)));
+      col += vec3(1.00,0.99,0.97) * uRimK * clamp(aEdge*1.6,0.0,1.0) * pow(max(1.0-tl,0.0),0.9);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), t.a);
+    }`
 });
 const heroGeo = new THREE.PlaneGeometry(HERO_W, HERO_H); heroGeo.translate(0, HERO_H/2, 0);  // 原点=脚底
 const heroMesh = new THREE.Mesh(heroGeo, heroMat);

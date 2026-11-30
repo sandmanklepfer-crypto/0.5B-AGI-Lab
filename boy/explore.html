@@ -458,22 +458,30 @@ const hero = { x: 36.5, y: 21.5, dir: 'S', t: 0, speed: 5.2, vx: 0, vy: 0 };
 window.__hero = hero;
 /* ★ 角色改为「吃光的公告板」：采样烘焙 GI + 方向光 + 边缘光 → 与场景交互 */
 CH.S.anisotropy = 8; CH.S.minFilter = THREE.LinearMipmapLinearFilter;
-const heroUni = { uMap:{value:CH.S}, uGI:{value:GI_TEX}, uAmb:{value:0.45},
-  uSunDir:{value:new THREE.Vector3(-0.6,0.5,-0.4).normalize()}, uSunC:{value:new THREE.Color(0.72,0.80,1.0)} };
+const heroUni = { uMap:{value:CH.S}, uGI:{value:GI_TEX}, uGIk:{value:0.55}, uRimK:{value:0.28}, uAmbK:{value:0.06} };
 const HERO_H = 118 / UNIT_PX, HERO_W = HERO_H * 0.56;   // ★ 加大
 const heroMat = new THREE.ShaderMaterial({
   transparent:true, depthWrite:true, uniforms: heroUni,
-  vertexShader:`varying vec2 vUv; varying vec3 vWP; varying vec3 vN;
+  vertexShader:`varying vec2 vUv; varying vec3 vWP;
     void main(){ vUv=uv; vec4 wp=modelMatrix*vec4(position,1.0); vWP=wp.xyz;
-      vN=normalize(mat3(modelMatrix)*vec3(0.0,0.0,1.0)); gl_Position=projectionMatrix*viewMatrix*wp; }`,
-  fragmentShader:`uniform sampler2D uMap,uGI; uniform float uAmb; uniform vec3 uSunDir,uSunC;
-    varying vec2 vUv; varying vec3 vWP; varying vec3 vN;
-    void main(){ vec4 t=texture2D(uMap,vUv); if(t.a<0.35) discard;
-      vec3 gi=texture2D(uGI, vWP.xz/vec2(${MW}.0,${MH}.0)).rgb;
-      float ndl=max(dot(vN,uSunDir),0.0);
-      vec3 lit=vec3(uAmb)+gi*2.4+uSunC*ndl*0.75;
-      float rim=pow(1.0-abs(dot(vN, vec3(0.0,0.0,1.0))),3.0);
-      gl_FragColor=vec4(t.rgb*lit + rim*gi*0.8, t.a); }`
+      gl_Position=projectionMatrix*viewMatrix*wp; }`,
+  fragmentShader:`
+    uniform sampler2D uMap,uGI;
+    uniform float uGIk,uRimK,uAmbK;
+    varying vec2 vUv; varying vec3 vWP;
+    float lumOf(vec3 c){ return dot(c, vec3(0.299,0.587,0.114)); }
+    void main(){
+      vec4 t = texture2D(uMap, vUv);
+      if(t.a < 0.35) discard;
+      float tl = lumOf(t.rgb);
+      vec3 gi = texture2D(uGI, vWP.xz/vec2(${MW}.0,${MH}.0)).rgb;
+      float adapt = pow(max(1.0 - tl, 0.0), 1.2);
+      vec3 col = t.rgb + gi * uGIk * adapt;
+      col *= (1.0 + uAmbK);
+      float aEdge = length(vec2(dFdx(t.a), dFdy(t.a)));
+      col += vec3(1.00,0.99,0.97) * uRimK * clamp(aEdge*1.6,0.0,1.0) * pow(max(1.0-tl,0.0),0.9);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), t.a);
+    }`
 });
 const heroGeo = new THREE.PlaneGeometry(HERO_W, HERO_H); heroGeo.translate(0, HERO_H/2, 0);  // 原点=脚底
 const heroMesh = new THREE.Mesh(heroGeo, heroMat);
